@@ -73,7 +73,8 @@ const ICONS = {
   bus: '<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
   bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  passport: '<path d="M2 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/><path d="M12 5v16"/><path d="M6 10h2"/><path d="M6 14h2"/><circle cx="16" cy="12" r="2"/>'
+  passport: '<path d="M2 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/><path d="M12 5v16"/><path d="M6 10h2"/><path d="M6 14h2"/><circle cx="16" cy="12" r="2"/>',
+  snowflake: '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>'
 };
 
 function icon(name) {
@@ -91,6 +92,7 @@ let dayFilter = "";
 let bookingsOpen = false;
 let budgetOpen = false;
 let visaOpen = false;
+let allResortsOpen = false;
 const openAltDays = new Set();
 let editing = null;
 const weatherCache = new Map();
@@ -133,14 +135,28 @@ function urlRequestedTripId() {
   return "";
 }
 
+function urlRequestedDestId() {
+  try {
+    return new URLSearchParams(location.search).get("dest") || "";
+  } catch (_) {}
+  return "";
+}
+
+function allStopIdsOfTrip(t) {
+  const fromDays = (t.days || []).flatMap((d) => (d.items || []).map((it) => it.id));
+  const fromDests = (t.destinations || []).flatMap((dest) => (dest.days || []).flatMap((d) => (d.items || []).map((it) => it.id)));
+  return [...fromDays, ...fromDests];
+}
+
 function load() {
   const seed = upgrade(structuredClone(window.SEED_TRIPS || []));
   const seedIds = new Set(seed.map((item) => item.id));
-  const validStopIds = new Set(seed.flatMap((t) => (t.days || []).flatMap((d) => (d.items || []).map((it) => it.id))));
+  const validStopIds = new Set(seed.flatMap((t) => allStopIdsOfTrip(t)));
   let booked = {};
   let visaChecks = {};
   let editedTrips = {};
   let deletedSeedIds = [];
+  let destByTrip = {};
   let tripId = seed[0] ? seed[0].id : "";
   let origin = "";
   let trips = seed;
@@ -151,6 +167,7 @@ function load() {
       visaChecks = saved.visaChecks && typeof saved.visaChecks === "object" ? saved.visaChecks : {};
       editedTrips = saved.editedTrips && typeof saved.editedTrips === "object" ? saved.editedTrips : {};
       deletedSeedIds = Array.isArray(saved.deletedSeedIds) ? saved.deletedSeedIds : [];
+      destByTrip = saved.destByTrip && typeof saved.destByTrip === "object" ? saved.destByTrip : {};
       origin = saved.origin || "";
       const deletedSet = new Set(deletedSeedIds);
       const customList = upgrade(Array.isArray(saved.customTrips) ? saved.customTrips : []);
@@ -196,7 +213,12 @@ function load() {
   } else if (!trips.some((item) => item.id === tripId) && trips[0]) {
     tripId = trips[0].id;
   }
-  return { trips, booked, visaChecks, editedTrips, deletedSeedIds, tripId, origin };
+  const reqDest = urlRequestedDestId();
+  if (reqDest && tripId) {
+    destByTrip[tripId] = reqDest;
+  }
+  for (const t of trips) syncTripDestination(t, destByTrip);
+  return { trips, booked, visaChecks, editedTrips, deletedSeedIds, destByTrip, tripId, origin };
 }
 
 function markTripEdited(id) {
@@ -207,9 +229,34 @@ function markTripEdited(id) {
   }
 }
 
+function syncTripDestination(item, destMap) {
+  if (!item || !Array.isArray(item.destinations) || !item.destinations.length) return null;
+  const mapObj = destMap || (typeof state !== "undefined" && state && state.destByTrip) || {};
+  const chosenId = mapObj[item.id];
+  const active = item.destinations.find((d) => d.id === chosenId) || item.destinations[0];
+  item._activeDestId = active.id;
+  item.days = active.days || [];
+  item.budget = active.budget || {};
+  item.start = active.start || "";
+  item.end = active.end || "";
+  if (active.coverPhoto) item.coverPhoto = active.coverPhoto;
+  else delete item.coverPhoto;
+  return active;
+}
+
 function upgrade(trips) {
-  for (const item of trips.flatMap((one) => (one.days || []).flatMap((day) => day.items || []))) {
-    if (item.cost && !Number.isFinite(item.cost.amount) && Number.isFinite(item.cost.aud)) item.cost.amount = item.cost.aud;
+  for (const one of trips) {
+    if (Array.isArray(one.destinations) && one.destinations.length) {
+      for (const dest of one.destinations) {
+        for (const item of (dest.days || []).flatMap((day) => day.items || [])) {
+          if (item.cost && !Number.isFinite(item.cost.amount) && Number.isFinite(item.cost.aud)) item.cost.amount = item.cost.aud;
+        }
+      }
+      syncTripDestination(one, {});
+    }
+    for (const item of (one.days || []).flatMap((day) => day.items || [])) {
+      if (item.cost && !Number.isFinite(item.cost.amount) && Number.isFinite(item.cost.aud)) item.cost.amount = item.cost.aud;
+    }
   }
   return trips;
 }
@@ -222,6 +269,7 @@ function save() {
       customTrips,
       editedTrips: edited,
       deletedSeedIds: state.deletedSeedIds || [],
+      destByTrip: state.destByTrip || {},
       booked: state.booked,
       visaChecks: state.visaChecks || {},
       tripId: state.tripId,
@@ -311,7 +359,9 @@ function renderVisaPanel(current) {
 }
 
 function trip() {
-  return state.trips.find((item) => item.id === state.tripId) || state.trips[0];
+  const current = state.trips.find((item) => item.id === state.tripId) || state.trips[0];
+  if (current) syncTripDestination(current);
+  return current;
 }
 
 function esc(value) {
@@ -366,7 +416,7 @@ function xhsUrl(day, item) {
   return `https://www.xiaohongshu.com/search_result/?keyword=${encodeURIComponent(kw)}&source=web_explore_feed`;
 }
 
-const CN_PLACE_RE = /中国|北京|上海|天津|重庆|广州|深圳|成都|杭州|南京|苏州|西安|长沙|武汉|厦门|青岛|大连|哈尔滨|长春|沈阳|三亚|海口|昆明|大理|丽江|香格里拉|西双版纳|腾冲|拉萨|林芝|日喀则|乌鲁木齐|喀什|伊犁|阿勒泰|吐鲁番|敦煌|嘉峪关|张掖|西宁|兰州|银川|贵阳|荔波|镇远|桂林|阳朔|北海|张家界|凤凰|黄山|宏村|婺源|景德镇|九寨沟|黄龙|稻城|亚丁|川西|康定|新都桥|理塘|四姑娘山|色达|甘南|呼伦贝尔|阿尔山|漠河|延吉|长白山|威海|烟台|泉州|福州|平潭|宁波|舟山|绍兴|乌镇|西塘|扬州|无锡|常州|洛阳|开封|大同|平遥|太原|郑州|济南|泰山|合肥|南昌|庐山|武夷山|潮州|汕头|珠海|佛山|东莞|南宁|崇左|新疆|西藏|云南|四川|青海|甘肃|宁夏|陕西|山西|内蒙古|黑龙江|吉林|辽宁|福建|浙江|江苏|广东|海南|湖南|湖北|江西|安徽|山东|河南|河北|广西|贵州/;
+const CN_PLACE_RE = /中国|北京|上海|天津|重庆|广州|深圳|成都|杭州|南京|苏州|西安|长沙|武汉|厦门|青岛|大连|哈尔滨|长春|沈阳|通化|崇礼|张家口|抚松|白山|富蕴|可可托海|禾木|布尔津|赛里木湖|那拉提|三亚|海口|昆明|大理|丽江|香格里拉|西双版纳|腾冲|拉萨|林芝|日喀则|乌鲁木齐|喀什|伊犁|阿勒泰|吐鲁番|敦煌|嘉峪关|张掖|西宁|兰州|银川|贵阳|荔波|镇远|桂林|阳朔|北海|张家界|凤凰|黄山|宏村|婺源|景德镇|九寨沟|黄龙|稻城|亚丁|川西|康定|新都桥|理塘|四姑娘山|色达|甘南|呼伦贝尔|阿尔山|漠河|延吉|长白山|威海|烟台|泉州|福州|平潭|宁波|舟山|绍兴|乌镇|西塘|扬州|无锡|常州|洛阳|开封|大同|平遥|太原|郑州|济南|泰山|合肥|南昌|庐山|武夷山|潮州|汕头|珠海|佛山|东莞|南宁|崇左|新疆|西藏|云南|四川|青海|甘肃|宁夏|陕西|山西|内蒙古|黑龙江|吉林|辽宁|福建|浙江|江苏|广东|海南|湖南|湖北|江西|安徽|山东|河南|河北|广西|贵州/;
 const FOREIGN_PLACE_RE = /首尔|釜山|济州|仁川|庆州|东京|京都|大阪|北海道|札幌|冲绳|福冈|名古屋|悉尼|墨尔本|圣灵群岛|布里斯班|黄金海岸|凯恩斯|曼谷|清迈|普吉|苏梅|新加坡|吉隆坡|槟城|亚庇|河内|胡志明|岘港|富国岛|巴厘岛|雅加达|马尼拉|长滩|伦敦|巴黎|罗马|米兰|威尼斯|佛罗伦萨|慕尼黑|柏林|苏黎世|日内瓦|维也纳|布拉格|阿姆斯特丹|巴塞罗那|马德里|里斯本|雅典|伊斯坦布尔|开罗|迪拜|纽约|洛杉矶|旧金山|西雅图|温哥华|多伦多|台北|台中|高雄|花莲|垦丁|香港|澳门/;
 
 function isMainlandCoord(lat, lng) {
@@ -446,11 +496,13 @@ function shiftYear(dateStr, deltaYears) {
 function wearAdvice(minT, maxT, rainMm) {
   const avg = (minT + maxT) / 2;
   let cloth = "薄长袖或短袖叠穿";
-  if (avg < 6) cloth = "羽绒服/厚大衣 + 保暖内搭";
+  if (avg < -10) cloth = "三层穿衣：速干排汗层 + 抓绒/羽绒内胆 + 防风雪服 + 护脸冷帽";
+  else if (avg < 0) cloth = "厚羽绒服 + 保暖速干层 + 防滑防水雪地靴 + 手套护耳";
+  else if (avg < 6) cloth = "羽绒服/厚大衣 + 保暖内搭";
   else if (avg < 14) cloth = "防风外套/风衣 + 卫衣毛衣";
   else if (avg < 21) cloth = "薄外套/针织衫，早晚微凉";
   else if (avg >= 27) cloth = "清凉夏装 + 防晒帽墨镜";
-  const rain = rainMm >= 5 ? " · 备晴雨伞" : "";
+  const rain = rainMm >= 5 ? (avg < 2 ? " · 留意降雪与风力" : " · 备晴雨伞") : "";
   return `${cloth}${rain}`;
 }
 
@@ -932,9 +984,14 @@ function monthDay(date) {
 }
 
 function tripRange(current) {
-  if (!current.start) return "日期未定";
+  if (!current.start) return current.rangeLabel || "日期未定";
   const days = Math.round((new Date(`${current.end || current.start}T12:00:00`) - new Date(`${current.start}T12:00:00`)) / 86400000) + 1;
   return `${monthDay(current.start)} – ${monthDay(current.end || current.start)} · ${days} 天`;
+}
+
+function tripCardRange(item) {
+  if (item && item.rangeLabel) return item.rangeLabel;
+  return tripRange(item);
 }
 
 function tripDisplayTitle(item) {
@@ -955,6 +1012,7 @@ function renderTrips() {
   if (delMenuBtn) delMenuBtn.hidden = state.trips.length <= 1;
 
   tripList.innerHTML = state.trips.map((item) => {
+    syncTripDestination(item);
     const left = pending(item).filter((row) => row.item.reservation === "required").length;
     const cover = firstPhoto(item);
     const active = item.id === trip().id;
@@ -966,7 +1024,7 @@ function renderTrips() {
           <b>${esc(label)}</b>
           ${left ? `<em class="trip-due">${left} 必订</em>` : ""}
         </span>
-        <span class="trip-dates">${esc(tripRange(item))}</span>
+        <span class="trip-dates">${esc(tripCardRange(item))}</span>
       </span>
     </button>`;
   }).join("");
@@ -985,7 +1043,7 @@ function renderTrips() {
       mobileMenu.innerHTML = state.trips.map((item) => {
         const active = item.id === trip().id;
         return `<button type="button" class="trip-pick-item${active ? " active" : ""}" data-trip="${esc(item.id)}">
-          <span><b>${esc(tripDisplayTitle(item))}</b><small>${esc(tripRange(item))}</small></span>
+          <span><b>${esc(tripDisplayTitle(item))}</b><small>${esc(tripCardRange(item))}</small></span>
           ${active ? `<span class="trip-pick-check">当前</span>` : ""}
         </button>`;
       }).join("");
@@ -993,8 +1051,83 @@ function renderTrips() {
   }
 }
 
+function renderSkiHub(current) {
+  const dests = Array.isArray(current.destinations) ? current.destinations : [];
+  if (!dests.length) return "";
+  const activeDest = dests.find((d) => d.id === current._activeDestId) || dests[0];
+  const totalResorts = dests.reduce((sum, d) => sum + ((d.resorts && d.resorts.length) || 0), 0);
+  const shownRegions = allResortsOpen ? dests : [activeDest];
+
+  return `<section class="ski-hub" aria-label="可选到达雪区与全雪场交通总表">
+    <div class="ski-hub-head">
+      <div>
+        <h3 class="ski-hub-title">${icon("snowflake")}到达雪区可选（点选切换 3–4 天特种兵行程、预算与地图）</h3>
+        <p class="ski-hub-sub">${esc(current.skiIntro || "均按上海出发、周四晚或周五早起程排定；下方自动联动切换对应雪区的完整日程与全部雪场门到板耗时。")}</p>
+      </div>
+    </div>
+    <div class="ski-dest-grid" role="tablist" aria-label="选择滑雪目的地">
+      ${dests.map((d) => {
+        const on = d.id === activeDest.id;
+        return `<button type="button" class="ski-dest-card${on ? " active" : ""}" role="tab" aria-selected="${on}" data-ski-dest="${esc(d.id)}">
+          <span class="ski-dest-top">
+            <b>${esc(d.label)}</b>
+            ${d.fastest ? `<span class="ski-speed-pill">${esc(d.fastest)}</span>` : ""}
+          </span>
+          <span class="ski-dest-mid">${esc(d.hubBrief || "")}</span>
+          <span class="ski-dest-foot">${esc(d.resortCount || `${(d.resorts || []).length} 座雪场`)}${d.departHint ? ` · ${esc(d.departHint)}` : ""}</span>
+        </button>`;
+      }).join("")}
+    </div>
+    ${activeDest.pickGuide ? `<div class="ski-pick-callout"><b>${esc(activeDest.label)}选场速断：</b>${esc(activeDest.pickGuide)}</div>` : ""}
+    ${totalResorts ? `<div class="ski-matrix-wrap" id="ski-matrix-anchor">
+      <div class="ski-matrix-bar">
+        <h4>${allResortsOpen
+          ? `上海出发 · 6 大雪区全部 ${totalResorts} 座雪场交通方式与门到板时长总表`
+          : `${esc(activeDest.label)}全部 ${(activeDest.resorts || []).length} 座雪场 · 上海出发交通方式与门到板时长`}</h4>
+        <button type="button" class="btn btn-sm" data-toggle-all-resorts="1">
+          ${allResortsOpen ? `仅看${esc(activeDest.label)}雪场 ▴` : `展开全部 6 大雪区 ${totalResorts} 座对比 ▾`}
+        </button>
+      </div>
+      ${shownRegions.map((reg) => `
+        <div class="ski-region-group">
+          ${allResortsOpen ? `<div class="ski-region-head">
+            <div class="ski-region-head-title">
+              <b>${esc(reg.label)}（${(reg.resorts || []).length} 座）</b>
+              <small>${esc(reg.hubBrief || "")}</small>
+            </div>
+            ${reg.id !== activeDest.id ? `<button type="button" class="btn btn-sm" data-ski-dest="${esc(reg.id)}">看${esc(reg.label)} 3–4 天行程 →</button>` : `<span class="ski-speed-pill">当前展示行程</span>`}
+          </div>` : ""}
+          <div class="ski-resort-list">
+            ${(reg.resorts || []).map((r) => `
+              <div class="ski-resort-row">
+                <div class="ski-r-main">
+                  <b>${esc(r.name)}</b>
+                  <small>${esc(r.tag || "")}${r.nightSki ? ` · ${esc(r.nightSki)}` : ""}</small>
+                </div>
+                <div class="ski-r-leg">
+                  <span>上海出发大交通</span>
+                  ${esc(r.airRail || "")}
+                </div>
+                <div class="ski-r-leg">
+                  <span>落地至雪场接驳</span>
+                  ${esc(r.transfer || "")}
+                </div>
+                <div class="ski-r-eta">
+                  <strong>${esc(r.doorToSlope || "")}</strong>
+                  <small>${esc(r.bestDepart || "")}</small>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `).join("")}
+    </div>` : ""}
+  </section>`;
+}
+
 function renderMain() {
   const current = trip();
+  const activeDest = syncTripDestination(current);
   const chosen = activeDay(current);
   const todo = pending(current);
   const required = todo.filter((row) => row.item.reservation === "required");
@@ -1016,15 +1149,25 @@ function renderMain() {
   const bookPillText = required.length
     ? `${required.length} 项必订`
     : (suggested ? `待订 ${suggested}` : `预约已齐`);
+  const totalResorts = Array.isArray(current.destinations)
+    ? current.destinations.reduce((n, d) => n + ((d.resorts && d.resorts.length) || 0), 0)
+    : 0;
+  const subText = activeDest
+    ? `上海出发 · 当前雪区：${activeDest.label}（${tripRange(current)}样板 · ${activeDest.departHint || "周四/五出发"}）`
+    : `${tripRange(current)}${routeCities ? ` · ${routeCities}` : ""}`;
 
   main.innerHTML = `
     <div class="zine-feed">
       <header class="zine-masthead">
+        ${current.kicker ? `<p class="ski-snow-kicker">${icon("snowflake")}${esc(current.kicker)}</p>` : ""}
         <h2>${esc(tripDisplayTitle(current))}</h2>
-        <p class="m-sub">${esc(tripRange(current))}${routeCities ? ` · ${esc(routeCities)}` : ""}</p>
+        <p class="m-sub">${esc(subText)}</p>
         <div class="m-meta-bar">
           ${budgetPillText ? `<button type="button" class="m-meta-chip${budgetOpen ? " open" : ""}" id="toggle-budget" aria-expanded="${budgetOpen}">
             <span>${esc(budgetPillText)}</span><span class="chev${budgetOpen ? " up" : ""}">${icon("chevron")}</span>
+          </button>` : ""}
+          ${totalResorts ? `<button type="button" class="m-meta-chip${allResortsOpen ? " open" : ""}" data-toggle-all-resorts="1" aria-expanded="${allResortsOpen}">
+            <span>全雪场交通总表 · ${totalResorts} 座</span><span class="chev${allResortsOpen ? " up" : ""}">${icon("chevron")}</span>
           </button>` : ""}
           ${visaInfo ? `<button type="button" class="m-meta-chip${visaOpen ? " open" : ""}" id="toggle-visa" aria-expanded="${visaOpen}">
             <span>${esc(visaInfo.shortLabel)}</span><span class="chev${visaOpen ? " up" : ""}">${icon("chevron")}</span>
@@ -1051,6 +1194,8 @@ function renderMain() {
       ${visaOpen ? renderVisaPanel(current) : ""}
 
       ${budgetOpen ? renderBudgetPanel(current) : ""}
+
+      ${renderSkiHub(current)}
 
       <nav class="day-tabs" aria-label="选择哪一天">
         ${current.days.map((day, index) => {
@@ -1656,7 +1801,24 @@ if (window.L) {
   map.setView([-25.5, 146.5], 4);
 }
 
-const VALID_THEMES = new Set(["paper", "dark", "manga"]);
+const VALID_THEMES = new Set(["paper", "dark", "manga", "snow"]);
+const hasExplicitUrlTheme = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("theme");
+    return Boolean(q && VALID_THEMES.has(q));
+  } catch (_) {
+    return false;
+  }
+})();
+let manualBaseTheme = (() => {
+  try {
+    const saved = localStorage.getItem("travel-guides-theme");
+    if (saved === "light") return "paper";
+    if (saved && VALID_THEMES.has(saved)) return saved;
+  } catch (_) {}
+  return "paper";
+})();
+
 function currentTheme() {
   const cur = document.documentElement.dataset.theme;
   return VALID_THEMES.has(cur) ? cur : "paper";
@@ -1672,23 +1834,37 @@ function syncThemeControl() {
   });
 }
 
-function applyTheme(next) {
+function applyTheme(next, persistManual = true) {
   const mode = VALID_THEMES.has(next) ? next : "paper";
   const prevDark = currentTheme() === "dark";
   document.documentElement.dataset.theme = mode;
-  try {
-    localStorage.setItem("travel-guides-theme", mode);
-  } catch (_) {}
+  if (persistManual) {
+    manualBaseTheme = mode;
+    try {
+      localStorage.setItem("travel-guides-theme", mode);
+    } catch (_) {}
+  }
   syncThemeControl();
   if ((mode === "dark") !== prevDark) syncMapTiles();
   drawMap();
 }
 
+function syncTripPreferredTheme(current = trip()) {
+  if (hasExplicitUrlTheme || !current) return;
+  const preferred = current.defaultTheme && VALID_THEMES.has(current.defaultTheme)
+    ? current.defaultTheme
+    : manualBaseTheme;
+  if (currentTheme() !== preferred) {
+    applyTheme(preferred, false);
+  }
+}
+
 syncThemeControl();
+syncTripPreferredTheme();
 document.querySelector("#theme-switch")?.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-set-theme]");
   if (!btn) return;
-  applyTheme(btn.dataset.setTheme);
+  applyTheme(btn.dataset.setTheme, true);
 });
 
 document.addEventListener("click", (event) => {
@@ -2461,6 +2637,25 @@ main.addEventListener("click", (event) => {
     if (tabsEl) tabsEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }
+  const skiDestBtn = event.target.closest("[data-ski-dest]");
+  if (skiDestBtn) {
+    const current = trip();
+    if (!state.destByTrip || typeof state.destByTrip !== "object") state.destByTrip = {};
+    state.destByTrip[current.id] = skiDestBtn.dataset.skiDest;
+    syncTripDestination(current);
+    dayFilter = "";
+    state.origin = "";
+    returnScrollY = null;
+    returnStopId = "";
+    return render();
+  }
+  if (event.target.closest("[data-toggle-all-resorts]")) {
+    allResortsOpen = !allResortsOpen;
+    render();
+    const matrixEl = document.querySelector("#ski-matrix-anchor");
+    if (allResortsOpen && matrixEl) matrixEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
   const pick = event.target.closest("[data-origin]");
   if (pick) {
     state.origin = pick.dataset.origin;
@@ -2525,10 +2720,12 @@ function switchToTrip(nextId) {
   dayFilter = "";
   bookingsOpen = false;
   visaOpen = false;
+  allResortsOpen = false;
   returnScrollY = null;
   returnStopId = "";
   const picker = document.querySelector("#mobile-trip-picker");
   if (picker) picker.open = false;
+  syncTripPreferredTheme(trip());
   render();
 }
 
@@ -2562,6 +2759,7 @@ window.TRAVEL_GUIDE_APP = {
     visaOpen = false;
     returnScrollY = null;
     returnStopId = "";
+    syncTripPreferredTheme(trip());
     render();
   }
 };

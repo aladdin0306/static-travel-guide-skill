@@ -9,7 +9,7 @@
       if (/^\/t\/[A-Za-z0-9_-]+(?:\/edit)?\/?$/.test(location.pathname)) {
         document.documentElement.classList.add("shared-loading");
       }
-      var valid = { paper: 1, dark: 1, manga: 1 };
+      var valid = { paper: 1, dark: 1, manga: 1, snow: 1 };
       var theme = "";
       try {
         var q = new URLSearchParams(location.search).get("theme");
@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-  <link rel="stylesheet" href="styles.css?v=45" />
+  <link rel="stylesheet" href="styles.css?v=46" />
 </head>
 <body>
   <header class="top">
@@ -43,6 +43,7 @@
         <button type="button" class="theme-opt" data-set-theme="paper">纸本</button>
         <button type="button" class="theme-opt" data-set-theme="dark">暗黑</button>
         <button type="button" class="theme-opt" data-set-theme="manga">动漫</button>
+        <button type="button" class="theme-opt" data-set-theme="snow">雪国</button>
       </div>
       <button type="button" class="btn btn-sm readonly-only" id="fork-btn"><span data-icon="copy"></span>复制修改</button>
       <button type="button" class="btn btn-sm" id="share-btn"><span data-icon="share"></span><span class="btn-label-share">分享</span></button>
@@ -258,8 +259,8 @@
     </form>
   </dialog>
 
-  <script src="data.js?v=45"></script>
-  <script src="app.js?v=45"></script>
-  <script src="share.js?v=45"></script>
+  <script src="data.js?v=46"></script>
+  <script src="app.js?v=46"></script>
+  <script src="share.js?v=46"></script>
 </body>
 </html>
