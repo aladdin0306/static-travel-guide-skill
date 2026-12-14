@@ -104,6 +104,7 @@ let skiLeave = "all";         // "all" | "fri1" | "thu" | "long"
 let skiOnlyRegion = false;
 let skiOnlyNight = false;
 let skiOnlyTop20 = false;
+let skiMoreOpen = false;
 const openAltDays = new Set();
 let editing = null;
 const weatherCache = new Map();
@@ -1112,8 +1113,8 @@ function getFilteredSkiResorts(current, activeDest) {
   let list = getAllSkiResorts(current);
   if (skiTimeBucket === "fast4") list = list.filter((r) => (r.hours || 99) <= 4.0);
   else if (skiTimeBucket === "gold5") list = list.filter((r) => (r.hours || 99) <= 5.0);
-  else if (skiTimeBucket === "mid57") list = list.filter((r) => (r.hours || 99) > 5.0 && (r.hours || 99) <= 7.5);
-  else if (skiTimeBucket === "long7") list = list.filter((r) => (r.hours || 99) > 7.5);
+  else if (skiTimeBucket === "mid57") list = list.filter((r) => r.hours > 5 && r.hours <= 7);
+  else if (skiTimeBucket === "long7") list = list.filter((r) => r.hours > 7);
 
   if (skiTransfer !== "all") list = list.filter((r) => r.transferMode === skiTransfer);
   if (skiLeave !== "all") list = list.filter((r) => r.leaveTier === skiLeave);
@@ -1136,7 +1137,7 @@ function getRankedSkiResorts(current, activeDest, forcedSort = "") {
 }
 
 function skiTransferLabel(mode) {
-  if (mode === "direct") return { text: "直飞直达", cls: "direct" };
+  if (mode === "direct") return { text: "直飞免高铁", cls: "direct" };
   if (mode === "rail") return { text: "空铁联运", cls: "rail" };
   return { text: "多段接驳", cls: "multi" };
 }
@@ -1157,8 +1158,9 @@ function renderSkiSplitBar(r, showEff = false) {
   const fly = Number(r.flyH) || 0;
   const ground = Number(r.groundH) || 0;
   const maxRef = 11.5;
-  const flyPct = Math.max(8, Math.min(82, Math.round((fly / maxRef) * 100)));
-  const groundPct = Math.max(4, Math.min(100 - flyPct, Math.round((ground / maxRef) * 100)));
+  if (!fly || !ground) return `<span class="ski-specs">分段耗时待补充</span>`;
+  const flyPct = (fly / maxRef) * 100;
+  const groundPct = (ground / maxRef) * 100;
   const eff = skiEffScore(r);
   return `<div class="ski-split-row">
     <div class="ski-split-track" title="飞行 ${fly}h + 落地接驳 ${ground}h">
@@ -1166,7 +1168,7 @@ function renderSkiSplitBar(r, showEff = false) {
       <span class="ski-seg-ground" style="width:${groundPct}%"></span>
     </div>
     <span class="ski-split-meta">
-      <i class="dot-fly" aria-hidden="true"></i>飞 <b>${fly}h</b>
+      <i class="dot-fly" aria-hidden="true"></i>飞行 <b>${fly}h</b>
       <i class="dot-gnd" aria-hidden="true"></i>接驳 <b>${ground}h</b>
       ${showEff ? `<em class="ski-eff-pill">效率 ${eff}分</em>` : ""}
     </span>
@@ -1191,35 +1193,51 @@ function skiMetricBar(resort) {
 
 function renderSkiFilterBar(activeDest, matchedCount, totalCount) {
   const dirty = hasActiveSkiFilters();
-  const shortReg = activeDest ? activeDest.label : "本区";
+  const extraCount = [skiTransfer !== "all", skiLeave !== "all", skiOnlyRegion].filter(Boolean).length;
+  const chip = (group, value, selected, label, tone = "") =>
+    `<button type="button" class="ski-filter-chip${tone ? ` tone-${tone}` : ""}${selected ? " active" : ""}" data-ski-${group}="${value}" aria-pressed="${selected}">${esc(label)}</button>`;
   return `<div class="ski-filter-panel">
-    <div class="ski-filter-line">
+    <div class="ski-filter-chips ski-time" role="group" aria-label="上海出发预计耗时">
       <span class="ski-filter-label">耗时</span>
-      <div class="ski-filter-chips" role="group" aria-label="按上海交通耗时分段筛选">
-        <button type="button" class="ski-filter-chip${skiTimeBucket === "all" ? " active" : ""}" data-ski-time="all">不限</button>
-        <button type="button" class="ski-filter-chip tone-fast${skiTimeBucket === "fast4" ? " active" : ""}" data-ski-time="fast4">≤4h 极速</button>
-        <button type="button" class="ski-filter-chip${skiTimeBucket === "gold5" ? " active" : ""}" data-ski-time="gold5">≤5h 周末</button>
-        <button type="button" class="ski-filter-chip${skiTimeBucket === "mid57" ? " active" : ""}" data-ski-time="mid57">5–7h</button>
-        <button type="button" class="ski-filter-chip${skiTimeBucket === "long7" ? " active" : ""}" data-ski-time="long7">&gt;7h 深度</button>
-      </div>
-      <div class="ski-filter-status">
-        <span>命中 <b>${matchedCount}</b>/${totalCount}</span>
-        ${dirty ? `<button type="button" class="ski-reset-btn" data-ski-reset="1">清空</button>` : ""}
-      </div>
+      ${chip("time", "all", skiTimeBucket === "all", "不限")}
+      ${chip("time", "fast4", skiTimeBucket === "fast4", "≤4h 极速", "fast")}
+      ${chip("time", "gold5", skiTimeBucket === "gold5", "≤5h 周末")}
+      ${chip("time", "mid57", skiTimeBucket === "mid57", "5–7h")}
+      ${chip("time", "long7", skiTimeBucket === "long7", ">7h")}
     </div>
-    <div class="ski-filter-line">
-      <span class="ski-filter-label">叠加</span>
-      <div class="ski-filter-chips" role="group" aria-label="按交通方式与档期叠加筛选">
-        <button type="button" class="ski-filter-chip tone-direct${skiTransfer === "direct" ? " active" : ""}" data-ski-transfer="direct">直飞免高铁</button>
-        <button type="button" class="ski-filter-chip${skiTransfer === "rail" ? " active" : ""}" data-ski-transfer="rail">空铁联运</button>
-        <button type="button" class="ski-filter-chip${skiLeave === "fri1" ? " active" : ""}" data-ski-leave="fri1">周五走·请1休3</button>
-        <button type="button" class="ski-filter-chip${skiLeave === "thu" ? " active" : ""}" data-ski-leave="thu">周四晚飞</button>
-        <button type="button" class="ski-filter-chip${skiLeave === "long" ? " active" : ""}" data-ski-leave="long">建议5天+</button>
-        <button type="button" class="ski-filter-chip${skiOnlyTop20 ? " active" : ""}" data-ski-flag="top20">全国Top20</button>
-        <button type="button" class="ski-filter-chip${skiOnlyNight ? " active" : ""}" data-ski-flag="night">可夜滑</button>
-        <button type="button" class="ski-filter-chip${skiOnlyRegion ? " active" : ""}" data-ski-flag="region">仅看${esc(shortReg)}</button>
-      </div>
+    <div class="ski-filter-chips ski-quick" role="group" aria-label="雪场偏好">
+      <span class="ski-filter-label">偏好</span>
+      ${chip("flag", "top20", skiOnlyTop20, "全国Top20")}
+      ${chip("flag", "night", skiOnlyNight, "可夜滑")}
+      <button type="button" class="ski-filter-chip ski-more${extraCount ? " active" : ""}" data-ski-more aria-expanded="${skiMoreOpen}" aria-controls="ski-extra"><span>${skiMoreOpen ? "收起" : "更多"}</span>${extraCount ? ` (${extraCount})` : ""}${icon("chevron")}</button>
     </div>
+    <div class="ski-filter-status">
+      <span role="status"><b>${matchedCount}</b> / ${totalCount} 座</span>
+      ${dirty ? `<button type="button" class="ski-reset-btn" data-ski-reset="1">清空</button>` : ""}
+    </div>
+    <div id="ski-extra" class="ski-extra">
+      <div class="ski-filter-chips" role="group" aria-label="交通方式">
+        <span class="ski-filter-label">交通</span>
+        ${chip("transfer", "direct", skiTransfer === "direct", "直飞免高铁", "direct")}
+        ${chip("transfer", "rail", skiTransfer === "rail", "空铁联运")}
+        ${chip("transfer", "multi", skiTransfer === "multi", "多段接驳")}
+      </div>
+      <div class="ski-filter-chips" role="group" aria-label="出发档期">
+        <span class="ski-filter-label">档期</span>
+        ${chip("leave", "fri1", skiLeave === "fri1", "周五走·请1休3")}
+        ${chip("leave", "thu", skiLeave === "thu", "周四晚飞")}
+        ${chip("leave", "long", skiLeave === "long", "建议5天+")}
+      </div>
+      ${chip("flag", "region", skiOnlyRegion, `仅看${activeDest?.label || "本区"}`)}
+    </div>
+  </div>`;
+}
+
+function renderSkiLegend(mode) {
+  return `<div class="ski-split-legend">
+    <span><i class="dot-fly"></i>飞行</span><span><i class="dot-gnd"></i>接驳含换乘</span>
+    <span class="ski-legend-note">估算不含赴机场及候机时间</span>
+    ${mode === "efficiency" ? `<span class="ski-score-note">周末效率：全国排名占 58 分，交通耗时占 39 分，免高铁加 3 分，最高 99 分。</span>` : ""}
   </div>`;
 }
 
@@ -1232,9 +1250,7 @@ function renderSkiRankCard(r, idx, activeDest, mode = "rank") {
   const isCurrentReg = r.destId && activeDest && r.destId === activeDest.id;
   const tMode = skiTransferLabel(r.transferMode);
   const lBadge = skiLeaveBadge(r);
-  const subMedal = mode === "rank"
-    ? (hasActiveSkiFilters() && r.rank ? `综#${r.rank}` : "")
-    : (r.rank ? `综#${r.rank}` : "");
+  const subMedal = !isRankDefault && r.rank ? `综#${r.rank}` : "";
 
   return `<article class="ski-rank-card${isCurrentReg ? " in-region" : ""}${r.isBenchmark ? " is-bench" : ""}">
     <div class="ski-medal ${medalCls}" title="当前榜单第 ${displayPos} 位">
@@ -1242,37 +1258,35 @@ function renderSkiRankCard(r, idx, activeDest, mode = "rank") {
       ${subMedal ? `<small>${subMedal}</small>` : ""}
     </div>
 
-    <div class="ski-rank-body">
-      <div class="ski-rank-head">
-        <h4>${esc(r.name)}</h4>
-        <div class="ski-rank-tags">
-          <span class="ski-reg-tag${isCurrentReg ? " on" : ""}">${esc(r.regionLabel)}</span>
-          <span class="ski-mode-tag ${tMode.cls}">${tMode.text}</span>
-          ${r.rank && r.rank <= 20 ? `<span class="ski-nat-tag">${esc(r.rankBadge || `全国 #${r.rank}`)}</span>` : ""}
-          ${r.hasNight ? `<span class="ski-night-tag">夜场</span>` : ""}
-        </div>
+    <div class="ski-rank-head">
+      <h4>${esc(r.name)}</h4>
+      <div class="ski-rank-tags">
+        <span class="ski-reg-tag${isCurrentReg ? " on" : ""}">${esc(r.regionLabel)}</span>
+        <span class="ski-mode-tag ${tMode.cls}">${tMode.text}</span>
+        ${r.hasNight ? `<span class="ski-night-tag">夜场</span>` : ""}
+        <span class="ski-fit-tag ${lBadge.cls}">${lBadge.text}</span>
       </div>
+    </div>
+    <strong class="ski-eta-big" title="上海出发预计耗时，不含赴机场和候机">${esc(skiHoursShort(r))}</strong>
 
-      ${showSplit
-        ? renderSkiSplitBar(r, mode === "efficiency")
-        : `<div class="ski-metric-row">
-            <div class="ski-bar-track" aria-hidden="true">
-              <span class="ski-bar-fill ${bar.tone}" style="width:${bar.pct}%"></span>
-            </div>
-            <span class="ski-specs">落差 <b>${r.dropM || "—"}m</b> · <b>${r.trails || "—"}</b> 道</span>
-          </div>`}
+    ${showSplit
+      ? renderSkiSplitBar(r, mode === "efficiency")
+      : `<div class="ski-metric-row">
+          <div class="ski-bar-track" aria-hidden="true">
+            <span class="ski-bar-fill ${bar.tone}" style="width:${bar.pct}%"></span>
+          </div>
+          <span class="ski-specs">落差 <b>${r.dropM || "—"}m</b> · <b>${r.trails || "—"}</b> 道</span>
+        </div>`}
 
+    <button type="button" class="ski-route-toggle" aria-expanded="false" aria-controls="ski-route-${idx}">交通详情 ${icon("chevron")}</button>
+    ${r.destId ? `<button type="button" class="ski-jump-btn" data-ski-jump="${esc(r.destId)}">看行程 →</button>` : `<span class="ski-bench-note">标杆对照</span>`}
+    <div class="ski-route" id="ski-route-${idx}" hidden>
       <div class="ski-leg-pills">
         <span>${esc(r.leg1Short || r.airRail || "")}</span>
         <i aria-hidden="true">→</i>
         <span>${esc(r.leg2Short || r.transfer || "")}</span>
       </div>
-    </div>
-
-    <div class="ski-rank-aside">
-      <strong class="ski-eta-big">${esc(skiHoursShort(r))}</strong>
-      <span class="ski-fit-tag ${lBadge.cls}">${lBadge.text}</span>
-      ${r.destId ? `<button type="button" class="ski-jump-btn" data-ski-jump="${esc(r.destId)}">看行程 →</button>` : `<span class="ski-bench-note">标杆对照</span>`}
+      ${r.rankBadge ? `<small>${esc(r.rankBadge)}</small>` : ""}
     </div>
   </article>`;
 }
@@ -1314,12 +1328,12 @@ function renderSkiHero(current, activeDest, budgetPillText, bookPillText, requir
           <small>${esc(topResortName)}</small>
         </div>
         <div class="ski-kpi">
-          <span>上海最快门到板</span>
-          <strong class="cyan">${esc((activeDest.fastest || "").replace(/^门到板\s*/, "") || "3.5h")}</strong>
+          <span>上海出发最快</span>
+          <strong class="cyan">${esc((activeDest.fastest || "").replace(/^门到板\s*/, "") || "—")}</strong>
           <small>${esc(activeDest.resortCount || `${(activeDest.resorts || []).length} 座雪场`)}</small>
         </div>
         <div class="ski-kpi">
-          <span>特种兵推荐档期</span>
+          <span>建议出发</span>
           <strong>${esc(activeDest.departHint || "周四晚 / 周五早")}</strong>
           <small>${esc(tripRange(current))}</small>
         </div>
@@ -1333,10 +1347,10 @@ function renderSkiDestStrip(current, activeDest) {
   if (!dests.length) return "";
   return `<section class="ski-dest-section" aria-label="选择到达雪区">
     <div class="ski-sec-head">
-      <h3>${icon("mountain")}到达雪区可选</h3>
-      <span>点选卡片切换雪区、地图与 3–4 天行程</span>
+      <h3>${icon("mountain")}选择雪区</h3>
+      <span>${dests.length} 个雪区 · 切换路线与行程</span>
     </div>
-    <div class="ski-dest-strip" role="tablist" aria-label="6 大滑雪目的地">
+    <div class="ski-dest-strip" role="tablist" aria-label="${dests.length} 个滑雪目的地">
       ${dests.map((d) => {
         const on = d.id === activeDest.id;
         const pic = safePhoto({ photo: d.photo });
@@ -1347,7 +1361,7 @@ function renderSkiDestStrip(current, activeDest) {
             ${d.topRankBadge ? `<span class="ski-tile-rank">${esc(d.topRankBadge)}</span>` : ""}
           </span>
           <span class="ski-tile-foot">
-            <em>${esc(d.fastest || "")}</em>
+            <em>${esc((d.fastest || "").replace(/^门到板\s*/, "约 "))}</em>
             <span>${esc(d.resortCount || `${(d.resorts || []).length} 座`)}</span>
           </span>
         </button>`;
@@ -1379,18 +1393,11 @@ function renderSkiRankingView(current, activeDest) {
   return `<section class="ski-board" aria-label="全国滑雪场排名榜">
     <div class="ski-board-controls">
       <div class="ski-sort-seg" role="group" aria-label="排名维度">
-        <button type="button" class="ski-ctrl-pill${skiSort === "rank" ? " active" : ""}" data-ski-sort="rank">综合排名</button>
-        <button type="button" class="ski-ctrl-pill${skiSort === "efficiency" ? " active" : ""}" data-ski-sort="efficiency">周末效率</button>
-        <button type="button" class="ski-ctrl-pill${skiSort === "speed" ? " active" : ""}" data-ski-sort="speed">上海最快</button>
-        <button type="button" class="ski-ctrl-pill${skiSort === "drop" ? " active" : ""}" data-ski-sort="drop">垂直落差</button>
-        <button type="button" class="ski-ctrl-pill${skiSort === "trails" ? " active" : ""}" data-ski-sort="trails">雪道规模</button>
+        ${[["rank", "综合排名", "综合"], ["efficiency", "周末效率"], ["speed", "上海最快"], ["drop", "垂直落差", "落差"], ["trails", "雪道规模", "雪道"]].map(([key, label, short]) =>
+          `<button type="button" class="ski-ctrl-pill${skiSort === key ? " active" : ""}" data-ski-sort="${key}" aria-pressed="${skiSort === key}" aria-label="${label}">${short ? `<span>${label}</span><span class="ski-short-label">${short}</span>` : label}</button>`).join("")}
       </div>
       ${renderSkiFilterBar(activeDest, rows.length, allCount)}
-      ${showLegend ? `<div class="ski-split-legend">
-        <span><i class="dot-fly" aria-hidden="true"></i>上海大交通飞行</span>
-        <span><i class="dot-gnd" aria-hidden="true"></i>落地接驳 / 高铁换乘</span>
-        ${skiSort === "efficiency" ? `<span class="ski-legend-note">效率分 = 全国排名权重 + 上海门到板速度 + 直飞免高铁加分</span>` : ""}
-      </div>` : ""}
+      ${showLegend ? renderSkiLegend(skiSort) : ""}
     </div>
 
     <div class="ski-rank-list">
@@ -1418,21 +1425,17 @@ function renderSkiTransitView(current, activeDest) {
   return `<section class="ski-transit-view" aria-label="上海出发交通方式与耗时">
     <div class="ski-transit-seg" role="tablist" aria-label="交通视图模式">
       <button type="button" class="ski-tmode-btn${skiTransitMode === "board" ? " active" : ""}" role="tab" aria-selected="${skiTransitMode === "board"}" data-ski-tmode="board">
-        <span>全网 ${allCount} 座耗时排行</span><small>按上海门到板最快排序</small>
+        <span>全国耗时榜 · ${allCount} 座</span><small>上海出发，耗时相同先看接驳更短的</small>
       </button>
       <button type="button" class="ski-tmode-btn${skiTransitMode === "region" ? " active" : ""}" role="tab" aria-selected="${skiTransitMode === "region"}" data-ski-tmode="region">
-        <span>${esc(activeDest.label)} 动线详情</span><small>枢纽接驳与雪场全览</small>
+        <span>${esc(activeDest.label)} · 路线</span><small>机场、高铁与雪场接驳</small>
       </button>
     </div>
 
     ${skiTransitMode === "board" ? `
       <div class="ski-board-controls">
         ${renderSkiFilterBar(activeDest, speedRows.length, allCount)}
-        <div class="ski-split-legend">
-          <span><i class="dot-fly" aria-hidden="true"></i>上海大交通飞行时长</span>
-          <span><i class="dot-gnd" aria-hidden="true"></i>落地接驳 / 高铁换乘时长</span>
-          <span class="ski-legend-note">横条总长按 11.5h 统一标尺对比，一眼看清谁飞近但落地折腾</span>
-        </div>
+        ${renderSkiLegend("speed")}
       </div>
 
       <div class="ski-rank-list">
@@ -1440,7 +1443,7 @@ function renderSkiTransitView(current, activeDest) {
           ? speedRows.map((r, idx) => renderSkiRankCard(r, idx, activeDest, "transit")).join("")
           : `<div class="ski-empty-state">
               <b>当前耗时与方式筛选暂无匹配雪场</b>
-              <p>点下方按钮恢复全部 40 座雪场耗时排行。</p>
+              <p>清空筛选后可查看全部 ${allCount} 座雪场。</p>
               <button type="button" class="btn btn-sm btn-primary" data-ski-reset="1">一键清空筛选</button>
             </div>`}
       </div>
@@ -1587,6 +1590,11 @@ function renderMain() {
       </div>
       <footer class="page-footnote">排名综合滑呗 TOP20、ChinaSnowWatch 实测参数及 Trip.Best；票价与班期以航司/12306 实时为准。</footer>
     `;
+    const strip = main.querySelector(".ski-dest-strip");
+    const selected = strip?.querySelector(".active");
+    if (selected && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
+    }
     document.querySelector("#map-title").textContent = skiView === "ranking"
       ? (skiOnlyRegion ? `${activeDest.label} · 筛选分布` : (skiSort === "speed" ? "上海出发交通耗时分布" : (skiSort === "efficiency" ? "上海周末冲板效率分布" : "全国雪场排名分布")))
       : (skiView === "transit"
@@ -1952,6 +1960,7 @@ function drawMap() {
   if (activeDest && (skiView === "ranking" || skiView === "transit")) {
     const isTransitBoard = skiView === "transit" && skiTransitMode === "board";
     const showTimePins = isTransitBoard || (skiView === "ranking" && skiSort === "speed");
+    const showEfficiency = skiView === "ranking" && skiSort === "efficiency";
     const resortList = (skiView === "ranking" || isTransitBoard)
       ? getRankedSkiResorts(current, activeDest, isTransitBoard ? "speed" : skiSort)
       : (allResortsOpen ? getAllSkiResorts(current).filter((r) => !r.isBenchmark) : (activeDest.resorts || []).map((r) => ({ ...r, destId: activeDest.id, regionLabel: activeDest.label })));
@@ -1959,7 +1968,7 @@ function drawMap() {
     resortList.forEach((r, idx) => {
       if (!Number.isFinite(r.lat) || !Number.isFinite(r.lng)) return;
       bounds.push([r.lat, r.lng]);
-      const pos = r.rank || idx + 1;
+      const pos = showEfficiency ? idx + 1 : r.rank || idx + 1;
       const hrs = Number(r.hours) || 10;
       const pinText = showTimePins ? skiHoursShort(r) : `#${pos}`;
       const pinTone = showTimePins
@@ -1978,14 +1987,15 @@ function drawMap() {
       });
       const fakeItem = { name: r.name, address: r.name, lat: r.lat, lng: r.lng };
       const legText = (r.flyH && r.groundH) ? `飞 ${r.flyH}h + 接驳 ${r.groundH}h = ${skiHoursShort(r)}` : (r.doorToSlope || "");
-      marker.bindPopup(`<b>${esc(r.name)}</b><span>${esc(r.rankBadge || `全国 #${pos}`)} · ${esc(legText)} · 落差 ${r.dropM || "—"}m · ${r.trails || "—"} 道</span><a href="${esc(amapUrl(fakeItem))}" target="_blank" rel="noopener">在高德地图打开</a>`);
+      marker.bindPopup(`<b>${esc(r.name)}</b><span>${showEfficiency ? `效率 ${skiEffScore(r)} 分 · ` : ""}${esc(r.rankBadge || `全国 #${r.rank || "—"}`)} · ${esc(legText)} · 落差 ${r.dropM || "—"}m · ${r.trails || "—"} 道</span><a href="${esc(amapUrl(fakeItem))}" target="_blank" rel="noopener">在高德地图打开</a>`);
       marker.addTo(map);
       markers.push(marker);
     });
     const zoomCap = (skiOnlyRegion || (skiView === "transit" && skiTransitMode === "region" && !allResortsOpen)) ? 11 : 6;
     if (bounds.length) map.fitBounds(bounds, { padding: [36, 36], maxZoom: zoomCap });
-    document.querySelector("#map-legend").textContent = showTimePins
-      ? "金标为上海 ≤4h 极速直达圈，冰蓝为 4–5h 黄金周末圈；点击查看飞行/接驳拆解与高德导航。"
+    document.querySelector("#map-legend").textContent = !resortList.length ? "没有符合条件的雪场，请调整筛选。"
+      : showEfficiency ? "数字为当前周末效率排名，金色为前三名。点击查看效率分与交通详情。"
+      : showTimePins ? "金色 ≤4h，蓝色 4–5h。点击查看预估耗时和高德导航。"
       : (skiView === "ranking"
         ? "金标为全国前三雪场；点击地图坐标查看落差、雪道数与高德导航。"
         : "数字对应各雪场全国排名，点击可查看高德定位。");
@@ -3147,6 +3157,20 @@ main.addEventListener("click", (event) => {
   if (skiTModeBtn) {
     skiTransitMode = skiTModeBtn.dataset.skiTmode;
     return render();
+  }
+  const routeToggle = event.target.closest(".ski-route-toggle");
+  if (routeToggle) {
+    const route = document.getElementById(routeToggle.getAttribute("aria-controls"));
+    route.hidden = !route.hidden;
+    routeToggle.setAttribute("aria-expanded", String(!route.hidden));
+    return;
+  }
+  const moreFilters = event.target.closest("[data-ski-more]");
+  if (moreFilters) {
+    skiMoreOpen = !skiMoreOpen;
+    moreFilters.setAttribute("aria-expanded", String(skiMoreOpen));
+    moreFilters.querySelector("span").textContent = skiMoreOpen ? "收起" : "更多";
+    return;
   }
   const skiTimeBtn = event.target.closest("[data-ski-time]");
   if (skiTimeBtn) {
