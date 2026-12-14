@@ -1114,8 +1114,8 @@ function skiMetricBar(resort) {
     const pct = Math.max(12, Math.min(100, Math.round(((13 - Math.min(h, 12)) / 10) * 100)));
     return { label: `上海门到板 ${resort.doorToSlope || `${h}h`}`, pct, tone: h <= 5 ? "gold" : "cyan" };
   }
-  const r = resort.rank || 36;
-  const pct = Math.max(14, Math.min(100, Math.round(((38 - Math.min(r, 36)) / 37) * 100)));
+  const r = resort.rank || 40;
+  const pct = Math.max(14, Math.min(100, Math.round(((42 - Math.min(r, 40)) / 41) * 100)));
   return { label: resort.rankBadge || `全国 #${r}`, pct, tone: r <= 3 ? "gold" : "cyan" };
 }
 
@@ -1309,9 +1309,9 @@ function renderSkiTransitView(current, activeDest) {
     </div>` : ""}
 
     <div class="ski-matrix-bar">
-      <h4>${allResortsOpen ? `全部 6 大雪区 · ${totalResorts} 座雪场交通详情` : `${esc(activeDest.label)}全部 ${(activeDest.resorts || []).length} 座雪场交通详情`}</h4>
+      <h4>${allResortsOpen ? `全部 ${dests.length} 大雪区 · ${totalResorts} 座雪场交通详情` : `${esc(activeDest.label)}全部 ${(activeDest.resorts || []).length} 座雪场交通详情`}</h4>
       <button type="button" class="btn btn-sm" data-toggle-all-resorts="1">
-        ${allResortsOpen ? `仅看${esc(activeDest.label)} ▴` : `展开全部 6 大雪区 (${totalResorts} 座) ▾`}
+        ${allResortsOpen ? `仅看${esc(activeDest.label)} ▴` : `展开全部 ${dests.length} 大雪区 (${totalResorts} 座) ▾`}
       </button>
     </div>
 
@@ -1430,7 +1430,7 @@ function renderMain() {
     document.querySelector("#map-title").textContent = skiView === "ranking"
       ? (skiFilter === "region" ? `${activeDest.label} · 雪场分布` : "全国雪场排名分布")
       : (skiView === "transit"
-        ? (allResortsOpen ? "6 大雪区 · 36 座雪场分布" : `${activeDest.label} · 全部雪场坐标`)
+        ? (allResortsOpen ? `${(current.destinations || []).length} 大雪区 · ${(current.destinations || []).reduce((s, d) => s + (d.resorts || []).length, 0)} 座雪场分布` : `${activeDest.label} · 全部雪场坐标`)
         : (dayFilter === "all" ? `${activeDest.label}全程` : (chosen ? `${monthDay(chosen.date)} · ${chosen.city}` : activeDest.label)));
     return;
   }

@@ -1161,7 +1161,7 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
 .ski-kpi strong.cyan { color: #67d4ff; }
 .ski-kpi small { font-size: 11.2px; color: #b7d2eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* 6-Region Scenic Photo Switcher */
+/* Multi-Region Scenic Photo Switcher (6 = 3+3, 7 = 3+4 flush grid) */
 .ski-dest-section { display: flex; flex-direction: column; gap: 10px; }
 .ski-sec-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
@@ -1175,9 +1175,10 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
 .ski-sec-head span { font-size: 12px; color: var(--muted); }
 
 .ski-dest-strip {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px;
 }
 .ski-dest-tile {
+  grid-column: span 4;
   position: relative;
   display: flex; flex-direction: column; justify-content: space-between;
   min-height: 86px; padding: 11px 12px;
@@ -1188,6 +1189,19 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
   border: 1.5px solid rgba(154, 212, 255, 0.22);
   color: #f4f9ff; cursor: pointer;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) {
+  grid-column: span 3;
+  padding: 10px 10px;
+}
+.ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) .ski-tile-top b {
+  font-size: 13.8px; white-space: nowrap;
+}
+.ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) .ski-tile-rank {
+  padding: 1.5px 6px; font-size: 10px;
+}
+.ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) .ski-tile-foot {
+  font-size: 11px;
 }
 .ski-tile-scrim {
   position: absolute; inset: 0;
@@ -1489,7 +1503,12 @@ html[data-theme="manga"] .ski-pick-badge { color: #b45309; background: #fef3c7; 
   .ski-kpi { padding: 8px 9px; }
   .ski-kpi strong { font-size: 13.5px; }
   .ski-dest-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ski-dest-tile { min-height: 76px; padding: 9px 10px; }
+  .ski-dest-tile,
+  .ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) {
+    grid-column: auto;
+    min-height: 76px; padding: 9px 10px;
+  }
+  .ski-dest-strip .ski-dest-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 68px; }
   .ski-tile-top b { font-size: 13.8px; white-space: nowrap; }
   .ski-tile-rank { padding: 1.5px 6px; font-size: 10px; }
   .ski-mode-btn { font-size: 11.8px; padding: 0 5px; gap: 4px; }
