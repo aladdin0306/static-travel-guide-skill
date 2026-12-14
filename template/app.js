@@ -1197,10 +1197,11 @@ function renderSkiFilterBar(activeDest, matchedCount, totalCount) {
         <button type="button" data-ski-map aria-label="查看雪场地图">${icon("map")}</button>
         <span role="status">${selected.length ? `${matchedCount} / ${totalCount}` : totalCount} 座雪场</span>
       </span>
-      <label class="ski-sort-picker">${sorts[order]}${icon("chevron")}
+      <span class="ski-sort-picker">
+        <span data-ski-order-text aria-hidden="true">${sorts[order]}</span>${icon("chevron")}
         <select aria-label="排序方式" data-ski-order>${Object.entries(sorts).map(([key, label]) =>
           `<option value="${key}"${order === key ? " selected" : ""}>${label}</option>`).join("")}</select>
-      </label>
+      </span>
       <button type="button" data-ski-sheet aria-haspopup="dialog" class="${selected.length ? "active" : ""}">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
         筛选${selected.length ? ` (${selected.length})` : ""}
@@ -1218,6 +1219,10 @@ function renderSkiFilterBar(activeDest, matchedCount, totalCount) {
 
 function refreshSkiBoard() {
   render();
+  scrollToSkiBoard();
+}
+
+function scrollToSkiBoard() {
   const board = main.querySelector(".ski-board");
   if (isStackedLayout() && board.getBoundingClientRect().top < document.querySelector(".top").offsetHeight) {
     board.scrollIntoView({ block: "start" });
@@ -1344,18 +1349,45 @@ function renderSkiModeBar(current) {
   </nav>`;
 }
 
+function renderSkiRankList(rows, order) {
+  if (!rows.length) return `<div class="ski-empty-state">暂无符合条件的雪场
+    <button type="button" class="ski-reset-btn" data-ski-reset>清空筛选</button>
+  </div>`;
+  return rows.map((r, idx) => renderSkiRankCard(r, idx, order)).join("");
+}
+
+function skiRankingMapTitle(activeDest) {
+  if (skiFilters.region) return `${activeDest.label} · 筛选分布`;
+  if (skiSort === "speed") return "上海出发交通耗时分布";
+  if (skiSort === "efficiency") return "上海周末冲板效率分布";
+  return "全国雪场排名分布";
+}
+
+function changeSkiOrder(select) {
+  const transit = skiView === "transit";
+  const order = select.value;
+  if (order === (transit ? skiTransitSort : skiSort)) return;
+  if (transit) skiTransitSort = order;
+  else skiSort = order;
+
+  // Keep the native picker mounted: focusing a replacement can reopen it on mobile.
+  const current = trip();
+  const activeDest = syncTripDestination(current);
+  const rows = getRankedSkiResorts(current, activeDest, order);
+  main.querySelector("[data-ski-order-text]").textContent = select.selectedOptions[0].textContent;
+  main.querySelector(".ski-rank-list").innerHTML = renderSkiRankList(rows, order);
+  if (!transit) document.querySelector("#map-title").textContent = skiRankingMapTitle(activeDest);
+  drawMap();
+  scrollToSkiBoard();
+}
+
 function renderSkiRankingView(current, activeDest) {
   const transit = skiView === "transit";
   const order = transit ? skiTransitSort : skiSort;
   const rows = getRankedSkiResorts(current, activeDest, order);
   return `<section class="ski-board" aria-label="${transit ? "上海出发耗时榜" : "全国滑雪场排名榜"}">
     ${renderSkiFilterBar(activeDest, rows.length, getAllSkiResorts(current).length)}
-    <div class="ski-rank-list">
-      ${rows.length ? rows.map((r, idx) => renderSkiRankCard(r, idx, order)).join("")
-        : `<div class="ski-empty-state">暂无符合条件的雪场
-            <button type="button" class="ski-reset-btn" data-ski-reset>清空筛选</button>
-          </div>`}
-    </div>
+    <div class="ski-rank-list">${renderSkiRankList(rows, order)}</div>
     ${!transit && current.rankingNote ? `<p class="ski-rank-footnote">${esc(current.rankingNote)}</p>` : ""}
   </section>`;
 }
@@ -1521,7 +1553,7 @@ function renderMain() {
       strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
     }
     document.querySelector("#map-title").textContent = skiView === "ranking"
-      ? (skiFilters.region ? `${activeDest.label} · 筛选分布` : (skiSort === "speed" ? "上海出发交通耗时分布" : (skiSort === "efficiency" ? "上海周末冲板效率分布" : "全国雪场排名分布")))
+      ? skiRankingMapTitle(activeDest)
       : (skiView === "transit"
         ? (skiTransitMode === "board"
           ? (skiFilters.region ? `${activeDest.label} · 耗时分布` : "上海出发交通耗时分布")
@@ -3141,13 +3173,7 @@ main.addEventListener("click", (event) => {
 });
 
 main.addEventListener("change", (event) => {
-  if (event.target.matches("[data-ski-order]")) {
-    if (skiView === "transit") skiTransitSort = event.target.value;
-    else skiSort = event.target.value;
-    refreshSkiBoard();
-    main.querySelector("[data-ski-order]")?.focus({ preventScroll: true });
-    return;
-  }
+  if (event.target.matches("[data-ski-order]")) return changeSkiOrder(event.target);
   const box = event.target.closest("[data-booked]");
   if (box) {
     if (box.checked) state.booked[box.dataset.booked] = true;
