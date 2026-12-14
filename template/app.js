@@ -683,14 +683,18 @@ function inMapViewport() {
 
 function updateMapFab() {
   if (!mapFab) return;
-  if (!isStackedLayout() || !document.querySelector(".map-panel")) {
+  const stacked = isStackedLayout();
+  const returning = stacked && inMapViewport() && window.scrollY > 0;
+  if (!stacked || !document.querySelector(".map-panel") || (!returning && main.querySelector(".ski-feed"))) {
     mapFab.hidden = true;
     return;
   }
   mapFab.hidden = false;
-  if (inMapViewport()) {
+  if (returning) {
     mapFab.dataset.mode = "back";
-    const label = returnStopId ? "回刚才那站" : main.querySelector(".ski-board") ? "回榜单" : "回日程";
+    const label = returnStopId ? "回刚才那站" : main.querySelector(".ski-board") ? "回榜单"
+      : main.querySelector(".ski-transit-view") ? "回雪区路线" : "回日程";
+    if (mapFab.getAttribute("aria-label") === label) return;
     mapFab.innerHTML = `${icon("arrowUp")}<span>${label}</span>`;
     mapFab.setAttribute("aria-label", label);
   } else {
@@ -703,6 +707,7 @@ function updateMapFab() {
 
 let scrollAnimId = 0;
 function smoothScrollTo(targetY, onDone) {
+  cancelAnimationFrame(scrollAnimId);
   const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   const dest = Math.min(Math.max(0, Math.round(targetY)), maxY);
   const start = window.scrollY;
@@ -712,7 +717,6 @@ function smoothScrollTo(targetY, onDone) {
     if (onDone) onDone();
     return;
   }
-  cancelAnimationFrame(scrollAnimId);
   const duration = 260;
   const t0 = performance.now();
   const step = (now) => {
@@ -729,9 +733,13 @@ function smoothScrollTo(targetY, onDone) {
   scrollAnimId = requestAnimationFrame(step);
 }
 
-function scrollToMapPanel() {
+function scrollToMapPanel({ remember = true } = {}) {
   const panel = document.querySelector(".map-panel") || document.querySelector("#map");
   if (!panel) return;
+  if (remember && (!inMapViewport() || !Number.isFinite(returnScrollY))) {
+    returnScrollY = window.scrollY;
+    returnStopId = "";
+  }
   const topOffset = Math.round((document.querySelector(".top")?.getBoundingClientRect().height || 59) + 10);
   const targetY = Math.max(0, window.scrollY + panel.getBoundingClientRect().top - topOffset);
   smoothScrollTo(targetY, updateMapFab);
@@ -745,9 +753,8 @@ function focusOnMap(dayId, itemId) {
   if (!item || !Number.isFinite(item.lat) || !Number.isFinite(item.lng)) return;
   const entry = markers.find((m) => m._stopIds && m._stopIds.includes(itemId));
   if (isStackedLayout()) {
-    returnScrollY = window.scrollY;
-    returnStopId = itemId;
     scrollToMapPanel();
+    returnStopId = itemId;
   }
   map.flyTo([item.lat, item.lng], Math.max(map.getZoom(), 14), { duration: 0.55 });
   if (entry) setTimeout(() => entry.openPopup(), 260);
@@ -1322,6 +1329,10 @@ function renderSkiRankCard(r, idx, order) {
 function renderSkiHero(current, activeDest, budgetText, bookingText) {
   const pic = safePhoto({ photo: current.heroPhoto || activeDest.photo });
   const fastest = (activeDest.fastest || "").replace(/^门到板\s*/, "");
+  // The board can cover all regions; budgets, routes and days always need one destination.
+  const board = skiView === "ranking" || (skiView === "transit" && skiTransitMode === "board");
+  const selected = board && !skiFilters.region ? "" : activeDest.id;
+  const regions = board ? [{ id: "", label: "全国" }, ...current.destinations] : current.destinations;
   return `<header class="ski-hero"${pic ? ` style="--hero-bg:url('${esc(pic.src)}')"` : ""}>
     <div class="ski-hero-top">
       <span>${icon("snowflake")} 上海出发</span>
@@ -1335,14 +1346,14 @@ function renderSkiHero(current, activeDest, budgetText, bookingText) {
       </button>
     </div>
     <nav class="ski-dest-strip" role="tablist" aria-label="选择雪区">
-      ${current.destinations.map(d => `<button type="button" role="tab" class="ski-dest-tile${d.id === activeDest.id ? " active" : ""}"
-        aria-selected="${d.id === activeDest.id}" data-ski-dest="${esc(d.id)}">${esc(d.label)}</button>`).join("")}
+      ${regions.map(d => `<button type="button" role="tab" class="ski-dest-tile${d.id === selected ? " active" : ""}"
+        aria-selected="${d.id === selected}" data-ski-dest="${esc(d.id)}">${esc(d.label)}</button>`).join("")}
     </nav>
   </header>`;
 }
 
 function renderSkiModeBar(current) {
-  const modes = { ranking: "全国排名", transit: "上海交通", itinerary: `${(current.days || []).length} 天行程` };
+  const modes = { ranking: skiFilters.region ? "雪区排名" : "全国排名", transit: "上海交通", itinerary: `${(current.days || []).length} 天行程` };
   return `<nav class="ski-mode-bar" role="tablist" aria-label="攻略视角切换">
     ${Object.entries(modes).map(([key, label]) => `<button type="button" class="ski-mode-btn${skiView === key ? " active" : ""}"
       role="tab" aria-selected="${skiView === key}" data-ski-view="${key}">${label}</button>`).join("")}
@@ -1401,7 +1412,10 @@ function renderSkiTransitView(current, activeDest) {
   const bullets = Array.isArray(activeDest.pickBullets) ? activeDest.pickBullets : [];
   const best = [...(activeDest.resorts || [])].sort((a, b) => a.rank - b.rank)[0];
   return `<section class="ski-transit-view" aria-label="雪区交通路线">
-      <button type="button" class="ski-back-board" data-ski-tmode="board">← 返回上海耗时榜</button>
+      <div class="ski-route-nav">
+        <button type="button" class="ski-back-board" data-ski-tmode="board">← 返回上海耗时榜</button>
+        <button type="button" class="ski-map-link" data-ski-map>${icon("map")} 看地图</button>
+      </div>
       <div class="ski-region-intro">
         <h3>${esc(activeDest.label)} · ${activeDest.resorts?.length || 0} 座雪场</h3>
         <p>${esc(activeDest.heroTagline || activeDest.hubBrief || "")}</p>
@@ -1468,7 +1482,7 @@ function renderSkiTransitView(current, activeDest) {
       `).join("")}
 
       <div class="ski-next-bar">
-        <button type="button" class="btn btn-primary" data-ski-view="itinerary">查看${esc(activeDest.label)}行程 →</button>
+        <button type="button" class="btn btn-primary" data-ski-jump="${esc(activeDest.id)}">查看${esc(activeDest.label)}行程 →</button>
       </div>
   </section>`;
 }
@@ -1498,6 +1512,8 @@ function renderMain() {
     ? `${required.length} 项必订`
     : (suggested ? `待订 ${suggested}` : `预约已齐`);
   const isSkiHub = Boolean(activeDest);
+  const resortMap = isSkiHub && skiView !== "itinerary";
+  document.querySelector("#fit-all").innerHTML = `${icon("map")}${resortMap ? "重置视野" : "看全程"}`;
 
   const drawersHtml = `
     ${bookingsOpen ? `<section class="drawer-panel book-list">
@@ -1508,7 +1524,9 @@ function renderMain() {
       ${todo.length ? todo.map(({ day, item }) => `
         <div class="book-row">
           <span class="flag ${esc(item.reservation)}">${FLAG[item.reservation]}</span>
-          <span class="book-name"><b>${esc(item.name)}</b><small>${esc(monthDay(day.date))} · ${esc(day.city)}</small></span>
+          <button type="button" class="book-name" data-day="${esc(day.id)}" data-book-stop="${esc(item.id)}">
+            <b>${esc(item.name)}</b><small>${esc(monthDay(day.date))} · ${esc(day.city)} · 查看详情 ›</small>
+          </button>
           ${safeUrl(item.bookingUrl) ? `<a class="btn btn-sm btn-primary ${esc(item.reservation)}" href="${esc(safeUrl(item.bookingUrl))}" target="_blank" rel="noopener">去预约 ↗</a>` : ""}
         </div>`).join("") : `<p class="muted" style="margin:6px 0 2px;font-size:13px;">这趟没有还要处理的预约。</p>`}
     </section>` : ""}
@@ -1528,6 +1546,7 @@ function renderMain() {
       <button type="button" class="day-tab all${dayFilter === "all" ? " active" : ""}" data-day="all">
         <b>全程</b>
       </button>
+      ${isSkiHub ? `<button type="button" class="ski-map-link" data-ski-map aria-label="查看行程地图">${icon("map")}</button>` : ""}
     </nav>
 
     <div class="stage-days">
@@ -1547,11 +1566,6 @@ function renderMain() {
       </div>
       <footer class="page-footnote">排名综合滑呗 TOP20、ChinaSnowWatch 实测参数及 Trip.Best；票价与班期以航司/12306 实时为准。</footer>
     `;
-    const strip = main.querySelector(".ski-dest-strip");
-    const selected = strip?.querySelector(".active");
-    if (selected && strip.scrollWidth > strip.clientWidth) {
-      strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
-    }
     document.querySelector("#map-title").textContent = skiView === "ranking"
       ? skiRankingMapTitle(activeDest)
       : (skiView === "transit"
@@ -2060,14 +2074,12 @@ if (mapFab) {
       );
       const backY = stopEl
         ? window.scrollY + stopEl.getBoundingClientRect().top - topOffset
-        : (Number.isFinite(returnScrollY) ? returnScrollY : lastItineraryY);
+        : (returnScrollY ?? (main.querySelector(".ski-feed") ? 0 : lastItineraryY));
       returnScrollY = null;
       returnStopId = "";
       smoothScrollTo(backY, updateMapFab);
       return;
     }
-    returnScrollY = window.scrollY;
-    returnStopId = "";
     scrollToMapPanel();
   });
 }
@@ -2114,6 +2126,12 @@ function render() {
   const scroll = main.scrollTop;
   renderTrips();
   renderMain();
+  for (const strip of main.querySelectorAll(".ski-dest-strip, .day-tabs")) {
+    const selected = strip.querySelector(".active");
+    if (selected && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
+    }
+  }
   syncLocalSeedButtons();
   syncStickyOffsets();
   drawMap();
@@ -2520,8 +2538,13 @@ document.querySelector("#import-file").addEventListener("change", async (event) 
 });
 
 document.querySelector("#fit-all").addEventListener("click", () => {
+  if (main.querySelector(".ski-board, .ski-transit-view")) {
+    map?.closePopup();
+    return drawMap();
+  }
   dayFilter = "all";
   render();
+  if (isStackedLayout()) scrollToMapPanel({ remember: false });
 });
 
 document.querySelector("#geocode-btn").addEventListener("click", async () => {
@@ -2958,6 +2981,41 @@ main.addEventListener("keydown", (event) => {
   openStopDetail(dId, iId);
 });
 
+function renderNavigation() {
+  cancelAnimationFrame(scrollAnimId);
+  returnScrollY = null;
+  returnStopId = "";
+  budgetOpen = false;
+  bookingsOpen = false;
+  render();
+}
+
+function showDay(dayId, stopId) {
+  if (main.querySelector(".ski-feed")) skiView = "itinerary";
+  dayFilter = dayId;
+  renderNavigation();
+  // A sticky day tab can be visible while its first stop is far above the viewport.
+  const stop = stopId && document.getElementById(`item-${stopId}`);
+  const target = stop || main.querySelector(".stage-days");
+  target?.scrollIntoView({ block: "start" });
+  if (stopId) openStopDetail(dayId, stopId);
+}
+
+function selectSkiDestination(id, jumpToItinerary) {
+  const current = trip();
+  if (id) {
+    state.destByTrip ||= {};
+    if (current._activeDestId !== id) state.origin = "";
+    state.destByTrip[current.id] = id;
+    dayFilter = "";
+  }
+  if (jumpToItinerary) skiView = "itinerary";
+  else if (main.querySelector(".ski-board")) skiFilters.region = Boolean(id);
+  allResortsOpen = false;
+  renderNavigation();
+  if (jumpToItinerary) main.querySelector(".ski-mode-bar")?.scrollIntoView({ block: "start" });
+}
+
 main.addEventListener("click", (event) => {
   const openCard = event.target.closest("[data-open-stop]");
   if (openCard) {
@@ -3061,70 +3119,38 @@ main.addEventListener("click", (event) => {
     return;
   }
   const dayButton = event.target.closest("[data-day]");
-  if (dayButton) {
-    dayFilter = dayButton.dataset.day;
-    returnScrollY = null;
-    returnStopId = "";
-    render();
-    const tabsEl = main.querySelector(".day-tabs");
-    if (tabsEl) tabsEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    return;
-  }
+  if (dayButton) return showDay(dayButton.dataset.day, dayButton.dataset.bookStop);
   const skiDestBtn = event.target.closest("[data-ski-dest]");
   if (skiDestBtn) {
-    const current = trip();
-    if (!state.destByTrip || typeof state.destByTrip !== "object") state.destByTrip = {};
-    state.destByTrip[current.id] = skiDestBtn.dataset.skiDest;
-    syncTripDestination(current);
-    dayFilter = "";
-    state.origin = "";
-    returnScrollY = null;
-    returnStopId = "";
-    return render();
+    if (skiDestBtn.classList.contains("active") && !allResortsOpen) return;
+    return selectSkiDestination(skiDestBtn.dataset.skiDest, false);
   }
   const skiJumpBtn = event.target.closest("[data-ski-jump]");
-  if (skiJumpBtn) {
-    const current = trip();
-    if (!state.destByTrip || typeof state.destByTrip !== "object") state.destByTrip = {};
-    state.destByTrip[current.id] = skiJumpBtn.dataset.skiJump;
-    syncTripDestination(current);
-    skiView = "itinerary";
-    dayFilter = "";
-    state.origin = "";
-    returnScrollY = null;
-    returnStopId = "";
-    render();
-    const modeEl = main.querySelector(".ski-mode-bar");
-    if (modeEl) modeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    return;
-  }
+  if (skiJumpBtn) return selectSkiDestination(skiJumpBtn.dataset.skiJump, true);
   const skiViewBtn = event.target.closest("[data-ski-view]");
   if (skiViewBtn) {
+    if (skiViewBtn.classList.contains("active") && !main.querySelector(".ski-transit-view")) return;
     skiView = skiViewBtn.dataset.skiView;
     if (skiView === "transit") skiTransitMode = "board";
-    returnScrollY = null;
-    returnStopId = "";
-    return render();
+    allResortsOpen = false;
+    return renderNavigation();
   }
   const skiTModeBtn = event.target.closest("[data-ski-tmode]");
   if (skiTModeBtn) {
     skiView = "transit";
     skiTransitMode = skiTModeBtn.dataset.skiTmode;
     allResortsOpen = false;
-    return render();
+    return renderNavigation();
   }
   const routeToggle = event.target.closest(".ski-route-toggle");
   if (routeToggle) {
     const route = document.getElementById(routeToggle.getAttribute("aria-controls"));
     route.hidden = !route.hidden;
     routeToggle.setAttribute("aria-expanded", String(!route.hidden));
+    if (!route.hidden) routeToggle.closest(".ski-rank-card").scrollIntoView({ block: "nearest" });
     return;
   }
-  if (event.target.closest("[data-ski-map]")) {
-    returnScrollY = window.scrollY;
-    returnStopId = "";
-    return scrollToMapPanel();
-  }
+  if (event.target.closest("[data-ski-map]")) return scrollToMapPanel();
   const sheetBtn = event.target.closest("[data-ski-sheet]");
   if (sheetBtn) return openSkiFilterSheet();
   const removeFilter = event.target.closest("[data-ski-remove]");
@@ -3148,10 +3174,12 @@ main.addEventListener("click", (event) => {
   }
   if (event.target.closest("#toggle-budget, [data-toggle-budget]")) {
     budgetOpen = !budgetOpen;
+    if (budgetOpen) bookingsOpen = false;
     return render();
   }
   if (event.target.closest("#toggle-books, #close-books")) {
     bookingsOpen = !bookingsOpen;
+    if (bookingsOpen) budgetOpen = false;
     return render();
   }
   if (event.target.closest("#toggle-visa, #close-visa")) {
@@ -3204,15 +3232,14 @@ function switchToTrip(nextId) {
   if (!nextId) return;
   state.tripId = nextId;
   dayFilter = "";
-  bookingsOpen = false;
   visaOpen = false;
   allResortsOpen = false;
-  returnScrollY = null;
-  returnStopId = "";
   const picker = document.querySelector("#mobile-trip-picker");
   if (picker) picker.open = false;
   syncTripPreferredTheme(trip());
-  render();
+  renderNavigation();
+  if (isStackedLayout()) window.scrollTo(0, 0);
+  else main.scrollTop = 0;
 }
 
 tripList.addEventListener("click", (event) => {
