@@ -1049,9 +1049,21 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
 /* ==========================================================================
    Twilight Alpine Snow Country Ski Guide (蓝调雪夜 · 全国排名与交通组件)
    ========================================================================== */
-.ski-feed { max-width: 780px; gap: 18px; }
+.ski-feed { max-width: 900px; gap: 15px; container-type: inline-size; }
+@media (min-width: 1101px) {
+  .layout:has(.ski-feed):not(.shared-route .layout) {
+    grid-template-columns: clamp(210px, 16vw, 256px) minmax(0, 1fr) clamp(285px, 25vw, 460px);
+    gap: clamp(14px, 1.25vw, 24px);
+  }
+}
+@media (min-width: 1101px) and (max-width: 1499px) {
+  .layout:has(.ski-feed) .rail { padding: 10px; }
+  .layout:has(.ski-feed) .trip-card { gap: 7px; padding: 9px 7px; }
+  .layout:has(.ski-feed) .trip-thumb { width: 36px; height: 40px; }
+}
 
 .ski-pin {
+  transform: translate(-50%, -50%);
   padding: 0 7px; font-size: 11px; letter-spacing: -0.02em; white-space: nowrap;
   background: #173459; color: #dff2ff;
   border: 2px solid rgba(103, 212, 255, 0.55);
@@ -1243,6 +1255,7 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
 /* 3-Tab Segmented Workspace Switcher */
 .ski-mode-bar {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  scroll-margin-top: 8px;
   padding: 5px; border-radius: 15px;
   background: var(--surface);
   border: var(--card-border);
@@ -1289,24 +1302,49 @@ html[data-theme="manga"] .mobile-map-fab { background: #ffe055; color: #181715; 
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .ski-ctrl-pill:hover { border-color: var(--line-strong); color: var(--ink); }
+.ski-short-label { display: none; }
 .ski-ctrl-pill.active {
   background: var(--accent-bg); border-color: var(--accent); color: var(--accent);
 }
 
-.ski-filter-panel { display: flex; flex-direction: column; gap: 7px; }
-.ski-filter-line {
-  display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+.ski-filter-panel {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  grid-template-areas: "time status" "quick quick" "extra extra";
 }
+.ski-time { grid-area: time; }
+.ski-quick { grid-area: quick; }
+.ski-extra { grid-area: extra; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.ski-more .icon { width: 13px; height: 13px; }
+.ski-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .ski-filter-label {
   flex-shrink: 0; font-size: 11px; font-weight: 750; color: var(--muted);
   letter-spacing: 0.04em; min-width: 24px; line-height: 26px;
 }
-.ski-filter-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.ski-filter-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.ski-filter-chips .ski-filter-label { margin-right: 4px; }
 .ski-filter-chip {
-  height: 26px; padding: 0 9.5px; border-radius: 999px;
+  height: 30px; padding: 0 11px; border-radius: 999px;
   border: 1px solid var(--line); background: transparent; color: var(--muted);
-  font-size: 11.6px; font-weight: 650; cursor: pointer; white-space: nowrap;
-  transition: all 0.14s ease;
+  font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.ski-more { display: none; }
+@container (width > 600px) {
+  .ski-filter-panel {
+    grid-template-areas: "time time" "traffic leave" "quick region";
+  }
+  .ski-filter-panel .ski-time { padding-right: 110px; }
+  .ski-filter-panel .ski-filter-status { grid-area: time; }
+  .ski-extra { display: contents; }
+  .ski-extra .ski-filter-chips:first-child { grid-area: traffic; }
+  .ski-extra .ski-filter-chips:nth-child(2) { grid-area: leave; }
+  .ski-extra [data-ski-flag="region"] { grid-area: region; justify-self: end; }
+}
+@container (600px < width <= 720px) {
+  .ski-filter-chip { padding-inline: 7px; }
+  .ski-rank-card .ski-split-track { flex-basis: 100%; }
+  .ski-rank-card .ski-split-meta { width: 100%; }
+  .ski-rank-card .ski-eff-pill { margin-left: auto; }
 }
 .ski-filter-chip:hover { color: var(--ink); border-color: var(--line-strong); }
 .ski-filter-chip.active {
@@ -1323,24 +1361,24 @@ html[data-theme="manga"] .ski-filter-chip.tone-fast.active {
   background: var(--ok-bg); border-color: rgba(52, 211, 153, 0.6); color: var(--ok-fg);
 }
 .ski-filter-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 11.4px; color: var(--muted); white-space: nowrap;
+  grid-area: status; justify-self: end; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .ski-filter-status b { color: var(--ink); font-weight: 800; }
 .ski-reset-btn {
-  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong);
-  background: var(--surface-soft); color: var(--ink-soft);
-  font-size: 11px; font-weight: 700; cursor: pointer;
+  padding: 4px 3px; border: 0; background: transparent; color: var(--accent);
+  font-size: 12px; font-weight: 700; cursor: pointer;
 }
 .ski-reset-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 .ski-split-legend {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 5px 12px; flex-wrap: wrap;
   padding-top: 6px; border-top: 1px dashed var(--line);
   font-size: 11.2px; color: var(--muted);
 }
 .ski-split-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.ski-legend-note { margin-left: auto; font-size: 11px; opacity: 0.88; }
+.ski-legend-note { margin-left: auto; }
+.ski-score-note { width: 100%; line-height: 1.5; }
 .dot-fly, .dot-gnd {
   display: inline-block; width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
 }
@@ -1376,20 +1414,21 @@ html[data-theme="manga"] .ski-filter-chip.tone-fast.active {
 
 .ski-rank-list { display: flex; flex-direction: column; gap: 9px; }
 .ski-rank-card {
-  display: grid; grid-template-columns: 46px minmax(0, 1fr) 92px;
-  align-items: center; gap: 13px;
-  padding: 13px 15px; border-radius: 15px;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 80px;
+  align-items: center; gap: 7px 14px;
+  padding: 14px 16px; border-radius: 15px;
   background: var(--surface);
   border: var(--card-border);
-  box-shadow: var(--card-shadow);
-  backdrop-filter: blur(12px);
+  font-variant-numeric: tabular-nums;
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
+.ski-rank-card:has(.ski-route:not([hidden])) { border-color: var(--accent); }
 .ski-rank-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
 .ski-rank-card.in-region { border-color: rgba(103, 212, 255, 0.44); }
 .ski-rank-card.is-bench { border-style: dashed; opacity: 0.92; }
 
 .ski-medal {
+  grid-column: 1; grid-row: 1 / 3;
   width: 44px; height: 44px; border-radius: 13px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: var(--surface-soft); border: 1px solid var(--line);
@@ -1413,10 +1452,9 @@ html[data-theme="manga"] .ski-filter-chip.tone-fast.active {
   background: var(--accent-bg); border-color: rgba(103, 212, 255, 0.35); color: var(--accent);
 }
 
-.ski-rank-body { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.ski-rank-head { display: flex; flex-direction: column; gap: 4px; }
+.ski-rank-head { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 6px; }
 .ski-rank-head h4 {
-  margin: 0; font-size: 14.8px; font-weight: 780; color: var(--ink); line-height: 1.3;
+  margin: 0; font-size: 16px; font-weight: 750; color: var(--ink); line-height: 1.35;
 }
 .ski-rank-tags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .ski-reg-tag {
@@ -1425,13 +1463,6 @@ html[data-theme="manga"] .ski-filter-chip.tone-fast.active {
   font-size: 11px; font-weight: 700;
 }
 .ski-reg-tag.on { background: var(--accent-bg); color: var(--accent); }
-.ski-nat-tag {
-  padding: 1.5px 7px; border-radius: 999px;
-  background: rgba(247, 195, 92, 0.14); color: #f6c453;
-  font-size: 11px; font-weight: 700;
-}
-html[data-theme="paper"] .ski-nat-tag,
-html[data-theme="manga"] .ski-nat-tag { color: #b45309; background: #fef3c7; }
 .ski-night-tag {
   padding: 1.5px 7px; border-radius: 999px;
   background: rgba(129, 140, 248, 0.18); color: #c7d2fe;
@@ -1452,12 +1483,12 @@ html[data-theme="paper"] .ski-mode-tag.multi,
 html[data-theme="manga"] .ski-mode-tag.multi { color: #c2410c; background: #ffedd5; }
 
 .ski-split-row {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
 }
 .ski-split-track {
   flex: 1; min-width: 110px; height: 7px; border-radius: 999px;
-  background: var(--surface-soft); overflow: hidden;
-  display: flex; gap: 2px;
+  background: var(--line); overflow: hidden;
+  display: flex;
 }
 .ski-seg-fly {
   display: block; height: 100%; border-radius: 999px 2px 2px 999px;
@@ -1469,9 +1500,9 @@ html[data-theme="manga"] .ski-mode-tag.multi { color: #c2410c; background: #ffed
 }
 .ski-split-meta {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11.4px; color: var(--muted); white-space: nowrap;
+  font-size: 12px; color: var(--muted); white-space: nowrap;
 }
-.ski-split-meta b { color: var(--ink-soft); font-weight: 750; }
+.ski-split-meta b { color: var(--ink-soft); font-weight: 750; min-width: 4ch; }
 .ski-eff-pill {
   font-style: normal; margin-left: 3px; padding: 1px 6.5px; border-radius: 999px;
   background: rgba(247, 195, 92, 0.18); color: #fcd34d;
@@ -1488,7 +1519,7 @@ html[data-theme="manga"] .ski-eff-pill { background: #fef3c7; color: #92400e; }
 .ski-bar-fill { display: block; height: 100%; border-radius: 999px; }
 .ski-bar-fill.cyan { background: linear-gradient(90deg, #0ea5e9, #67d4ff); }
 .ski-bar-fill.gold { background: linear-gradient(90deg, #f59e0b, #fde68a); }
-.ski-specs { font-size: 11.8px; color: var(--muted); white-space: nowrap; }
+.ski-specs { min-width: 122px; text-align: right; font-size: 11.8px; color: var(--muted); white-space: nowrap; }
 .ski-specs b { color: var(--ink-soft); font-weight: 750; }
 
 .ski-leg-pills {
@@ -1501,11 +1532,23 @@ html[data-theme="manga"] .ski-eff-pill { background: #fef3c7; color: #92400e; }
 }
 .ski-leg-pills i { font-style: normal; color: var(--accent); font-weight: 800; }
 
-.ski-rank-aside {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right;
+.ski-route-toggle {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  font-size: 12px; font-weight: 650; color: var(--ink-soft); min-height: 32px;
+  justify-self: start; background: none; border: 0; padding: 0;
 }
+.ski-route-toggle .icon { width: 14px; height: 14px; }
+.ski-route-toggle[aria-expanded="true"] { color: var(--accent); }
+.ski-route-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.ski-route {
+  grid-column: 2 / -1; color: var(--ink-soft); font-size: 12px; line-height: 1.6;
+  padding-top: 9px; border-top: 1px solid var(--line);
+}
+.ski-route small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.ski-rank-card > :is(.ski-jump-btn, .ski-bench-note) { grid-column: -2; grid-row: 2; justify-self: end; }
 .ski-eta-big {
-  font-size: 16px; font-weight: 800; color: var(--accent); line-height: 1.1; white-space: nowrap;
+  font-size: 21px; font-weight: 800; color: var(--accent); line-height: 1.1; white-space: nowrap;
+  justify-self: end;
 }
 .ski-fit-tag {
   padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 750; white-space: nowrap;
@@ -1519,9 +1562,9 @@ html[data-theme="paper"] .ski-fit-tag.long,
 html[data-theme="manga"] .ski-fit-tag.long { color: #c2410c; background: #ffedd5; }
 
 .ski-jump-btn {
-  padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line-strong);
-  background: transparent; color: var(--ink-soft);
-  font-size: 11.4px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  padding: 6px 9px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--accent-bg); color: var(--accent);
+  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .ski-jump-btn:hover { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
@@ -1608,44 +1651,97 @@ html[data-theme="manga"] .ski-pick-badge { color: #b45309; background: #fef3c7; 
 .ski-t-depart { margin: 0; font-size: 12px; color: var(--accent); font-weight: 650; }
 .ski-next-bar { display: flex; justify-content: flex-end; padding-top: 4px; }
 
-@media (max-width: 820px) {
-  .ski-hero { min-height: 215px; }
-  .ski-hero-inner { min-height: 215px; padding: 15px 15px 14px; gap: 13px; }
+@media (max-width: 1100px) {
+  .ski-mode-bar { scroll-margin-top: calc(var(--top-h, 49px) + 8px); }
+}
+@media (max-width: 720px) {
+  .layout:has(.ski-feed) { padding: 12px 12px 72px; }
+  .ski-feed { gap: 12px; }
+}
+@container (max-width: 600px) {
+  .ski-hero { min-height: 0; border-radius: 16px; }
+  .ski-hero-inner { min-height: 198px; padding: 13px; gap: 12px; }
   .ski-hero-main h2 { font-size: 25px; }
-  .ski-kpi-strip { gap: 7px; }
-  .ski-kpi { padding: 8px 9px; }
+  .ski-hero-sub { font-size: 12px; }
+  .ski-kpi-strip { gap: 6px; }
+  .ski-kpi { padding: 8px; }
   .ski-kpi strong { font-size: 13.5px; }
-  .ski-dest-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ski-dest-strip {
+    position: relative; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity;
+    padding: 2px; scroll-padding-inline: 2px; scrollbar-width: thin;
+  }
   .ski-dest-tile,
   .ski-dest-strip:has(.ski-dest-tile:nth-child(7):last-child) .ski-dest-tile:nth-child(n+4) {
-    grid-column: auto;
-    min-height: 76px; padding: 9px 10px;
+    flex: 0 0 clamp(151px, 43%, 190px); scroll-snap-align: start;
+    min-height: 72px; padding: 9px;
   }
-  .ski-dest-strip .ski-dest-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 68px; }
   .ski-tile-top b { font-size: 13.8px; white-space: nowrap; }
   .ski-tile-rank { padding: 1.5px 6px; font-size: 10px; }
+  .ski-mode-bar { gap: 2px; padding: 4px; }
   .ski-mode-btn { font-size: 11.8px; padding: 0 5px; gap: 4px; }
   .ski-mode-btn .icon { display: none; }
-  .ski-sort-seg { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ski-sort-seg .ski-ctrl-pill { flex: 1 1 30%; min-width: 84px; }
-  .ski-filter-status {
-    margin-left: 0; width: 100%; justify-content: space-between;
-    padding-top: 2px;
-  }
-  .ski-legend-note { margin-left: 0; width: 100%; }
-  .ski-tmode-btn { padding: 8px 10px; }
-  .ski-tmode-btn span { font-size: 12.6px; }
+  .ski-board-controls { padding: 10px; gap: 8px; border-radius: 14px; }
+  .ski-sort-seg { grid-template-columns: 1fr 1.45fr 1.45fr 1fr 1fr; gap: 4px; }
+  .ski-ctrl-pill { padding: 0 3px; font-size: 12px; height: 34px; }
+  .ski-ctrl-pill span, .ski-time .ski-filter-label, .ski-quick .ski-filter-label { display: none; }
+  .ski-ctrl-pill .ski-short-label { display: inline; }
+  .ski-filter-panel { grid-template-areas: "time time" "quick status"; gap: 6px; }
+  .ski-filter-chips { gap: 5px; }
+  .ski-filter-chip { padding: 0 8px; font-size: 11.6px; height: 32px; }
+  .ski-time { display: grid; grid-template-columns: 1fr 1.45fr 1.45fr 1fr 1fr; }
+  .ski-time .ski-filter-chip { padding: 0 2px; }
+  .ski-more { display: inline-flex; align-items: center; gap: 2px; }
+  .ski-filter-panel:has(.ski-more[aria-expanded="false"]) .ski-extra { display: none; }
+  .ski-extra { grid-area: auto; grid-column: 1 / -1; gap: 6px; flex-direction: column; align-items: start; }
+  .ski-filter-status { gap: 3px; font-size: 11px; }
+  .ski-split-legend { gap: 4px 8px; font-size: 11px; }
+  .ski-tmode-btn { padding: 10px; align-items: center; }
+  .ski-tmode-btn small { display: none; }
+  .ski-tmode-btn span { font-size: 12.6px; text-align: center; }
+  .ski-transit-view, .ski-board { gap: 10px; }
   .ski-rank-card {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 10px; padding: 12px 12px;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 8px; padding: 12px 13px 8px;
   }
-  .ski-medal { width: 40px; height: 40px; border-radius: 11px; }
-  .ski-rank-aside {
-    grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between;
-    padding-top: 8px; border-top: 1px dashed var(--line); text-align: left;
+  .ski-medal { width: 38px; height: 38px; border-radius: 11px; grid-row: 1; }
+  .ski-rank-head { display: contents; }
+  .ski-rank-head h4 { font-size: 15px; }
+  .ski-rank-tags { grid-column: 1 / -1; grid-row: 2; }
+  .ski-eta-big { font-size: 19px; }
+  .ski-rank-card > :is(.ski-split-row, .ski-metric-row, .ski-route) { grid-column: 1 / -1; }
+  .ski-rank-card > :is(.ski-jump-btn, .ski-bench-note) { grid-row: 4; }
+  .ski-route-toggle { grid-column: 1 / 3; grid-row: 4; }
+  .ski-split-row { gap: 6px 9px; }
+  .ski-split-meta { font-size: 11.5px; gap: 4px; }
+  .ski-split-row:has(.ski-eff-pill) .ski-split-track { flex-basis: 100%; }
+  .ski-split-row:has(.ski-eff-pill) .ski-split-meta { width: 100%; }
+  .ski-eff-pill { margin-left: auto; }
+  .ski-leg-pills { display: grid; grid-template-columns: 1fr; }
+  .ski-leg-pills i { display: none; }
+  .ski-leg-pills span { padding: 6px 9px; }
+  .ski-pick-grid, .ski-t-legs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .ski-dest-strip { scrollbar-width: none; }
+}
+@container (max-width: 465px) {
+  .ski-snow-kicker { display: none; }
+  .ski-hero-chips { width: 100%; justify-content: space-between; }
+  .ski-kpi small { font-size: 10.5px; }
+}
+@container (max-width: 350px) {
+  .ski-mode-btn em { display: none; }
+  .ski-filter-chip, .ski-ctrl-pill { font-size: 11px; }
+  .ski-filter-chip { padding-inline: 6px; }
+  .ski-filter-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "time" "quick" "status"; }
+  .ski-filter-status { justify-self: start; }
+  .ski-kpi { padding: 6px; }
+  .ski-kpi strong { font-size: 12px; }
+  .ski-rank-tags { gap: 3px; }
+  .ski-rank-tags span { padding-inline: 5px; }
+  .ski-split-legend .ski-legend-note {
+    margin-left: 0;
   }
-  .ski-pick-grid { grid-template-columns: minmax(0, 1fr); }
-  .ski-t-legs { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Print Stylesheet */
