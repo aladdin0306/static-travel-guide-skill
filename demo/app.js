@@ -1278,7 +1278,8 @@ function openSkiFilterSheet() {
       skiFilters = draft;
       sheet.close();
       refreshSkiBoard();
-      main.querySelector("[data-ski-sheet]")?.focus({ preventScroll: true });
+      // Only keyboard and assistive activation need focus restored after the board is rebuilt.
+      if (event.detail === 0) main.querySelector("[data-ski-sheet]")?.focus({ preventScroll: true });
       return;
     }
     const chip = event.target.closest(".ski-filter-chip");
