@@ -2874,7 +2874,13 @@ function closeStopDetail() {
   }, 240);
 }
 
+// Native pickers can keep :focus-visible after a tap, even when the menu closes.
+main.addEventListener("pointerdown", (event) => {
+  if (event.target.closest(".ski-board-controls")) main.setAttribute("data-ski-pointer", "");
+});
+
 document.addEventListener("keydown", (event) => {
+  main.removeAttribute("data-ski-pointer");
   if (event.key === "Escape" && stopDetail && !stopDetail.hidden) {
     closeStopDetail();
   }
