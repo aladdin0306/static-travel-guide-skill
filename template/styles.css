@@ -1150,7 +1150,11 @@ html[data-theme="dark"] .ski-feed { --gold: #f5cf86; }
 .ski-sort-picker select {
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px;
 }
-.ski-sort-picker:has(> select:focus-visible),
+.ski-sort-picker select:focus,
+[data-ski-pointer] .ski-board-controls button:focus { outline: none; }
+main:not([data-ski-pointer]) .ski-sort-picker:has(> select:focus-visible) [data-ski-order-text] {
+  text-decoration: underline 2px var(--accent); text-underline-offset: 4px;
+}
 .ski-board-controls button:focus-visible,
 .ski-filter-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ski-applied, .ski-applied-list { display: flex; align-items: center; gap: 8px; font-size: 13px; }
